@@ -6,8 +6,8 @@ A [Sine](https://github.com/CosmoCreeper/Sine) mod for [Zen Browser](https://zen
 
 - Event-driven on Linux with `inotifywait` (no polling)
 - Watches the active profile's `chrome/dms-zen.css`
-- Applies updated colors to all open Zen windows without restarting
-- Keeps `userChrome.css` and the DMS-generated import untouched
+- Applies updated colors (including rules without `!important`) to all open Zen windows without restarting
+- Keeps `userChrome.css` on disk untouched; only the cached DMS import is removed from open windows while active
 - Restarts a crashed watcher with backoff and catches up changes made while it was down
 - Stops its watcher process on disable or browser exit
 
@@ -34,18 +34,18 @@ Copy `theme.json`, `dms-zen-palette.uc.js`, and `watcher.sys.mjs` into:
 <profile>/chrome/sine-mods/dms-zen-palette/
 ```
 
-Then register `dms-zen-palette.uc.js` as an enabled mod in `<profile>/chrome/sine-mods/mods.json`. See Sine's mod format if you need a reference.
+Then enable `dms-zen-palette` in `<profile>/chrome/sine-mods/mods.json` with the same fields as `theme.json` plus `"enabled": true`.
 
 ## How it works
 
-The mod runs in Zen's browser window through Sine, starts one `inotifywait` child for the profile's `chrome` directory, and listens for completed writes or atomic replacements of `dms-zen.css`. A new palette is registered with Gecko's stylesheet service, scoped to `chrome://browser/` and `chrome://zen/`.
+The mod runs in Zen's browser window through Sine, starts one `inotifywait` child for the profile's `chrome` directory, and listens for completed writes or atomic replacements of `dms-zen.css`. A new palette is registered with Gecko's stylesheet service, scoped to `chrome://browser/` and `chrome://zen/`. The cached DMS `@import` is removed from each open window's in-memory `userChrome.css` sheet so all palette declarations come from the active sheet, while the file on disk stays unchanged.
 
-The watcher automatically restarts on unexpected exit with 0.5–10 second backoff. Disabling the mod stops the watcher; a restart restores the original `userChrome.css` path.
+The watcher automatically restarts on unexpected exit with 0.5–10 second backoff. Disabling the mod stops the watcher and keeps the last applied palette until Zen restarts; after a restart with the mod disabled, the original `userChrome.css` import is used. Windows opened after disabling use the static `userChrome.css` import until the next restart or re-enable.
 
 ## Limitations
 
 - Linux only (uses `inotifywait` and `setpriv`)
-- Currently expects DMS's generated stylesheet to mark declarations `!important` (the current DMS Zen template does)
+- Disabling the mod does not restore the static import in already-open windows until Zen restarts
 - Tested with Zen 1.28b and Sine 2.3.3 on Linux
 
 ## License

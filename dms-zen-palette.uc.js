@@ -4,7 +4,7 @@
     const watcher = ChromeUtils.importESModule(
       "chrome://sine/content/dms-zen-palette/watcher.sys.mjs"
     ).default;
-    const client = watcher.attach();
+    const client = watcher.attach(window);
     if (typeof window.addUnloadListener === "function") {
       window.addUnloadListener(() => watcher.detach(client));
     } else {

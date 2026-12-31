@@ -3,8 +3,14 @@ const { setTimeout, clearTimeout } = ChromeUtils.importESModule(
   "resource://gre/modules/Timer.sys.mjs"
 );
 
-const chromeDir = PathUtils.join(PathUtils.profileDir, "chrome");
-const palettePath = PathUtils.join(chromeDir, "dms-zen.css");
+const chromeDir = Services.dirsvc.get("UChrm", Ci.nsIFile);
+const palettePath = PathUtils.join(chromeDir.path, "dms-zen.css");
+const userChrome = chromeDir.clone();
+userChrome.append("userChrome.css");
+const paletteFile = chromeDir.clone();
+paletteFile.append("dms-zen.css");
+const entryURL = Services.io.newFileURI(userChrome).spec;
+const fileURL = Services.io.newFileURI(paletteFile).spec;
 const styles = Cc["@mozilla.org/content/style-sheet-service;1"].getService(Ci.nsIStyleSheetService);
 const clients = new Set();
 let palette;
@@ -35,18 +41,42 @@ function pause(ms) {
   });
 }
 
+function removeDmsImport(win) {
+  if (!win || win.closed) {
+    return;
+  }
+  try {
+    const sheet = win.InspectorUtils.getAllStyleSheets(win.document)
+      .find(sheet => sheet.href === entryURL);
+    if (!sheet) {
+      return;
+    }
+    const rules = sheet.cssRules;
+    for (let index = rules.length - 1; index >= 0; index--) {
+      if (rules[index].styleSheet?.href === fileURL) {
+        sheet.deleteRule(index);
+      }
+    }
+  } catch (error) {
+    report(error);
+  }
+}
+
 function applyPalette(css) {
-  // User sheets registered through the style service precede userChrome.css.
-  // Agent sheets with !important outrank userChrome.css, so leave the static
-  // userChrome @import intact and override it while this mod is active.
   const scoped = `@-moz-document url-prefix("chrome://browser/"), url-prefix("chrome://zen/") {\n${css}\n}`;
   const uri = Services.io.newURI(`data:text/css;charset=utf-8,${encodeURIComponent(scoped)}`);
-  styles.loadAndRegisterSheet(uri, styles.AGENT_SHEET);
+  styles.loadAndRegisterSheet(uri, styles.USER_SHEET);
   const previous = activeURI;
   activeURI = uri;
   palette = css;
   if (previous) {
-    styles.unregisterSheet(previous, styles.AGENT_SHEET);
+    styles.unregisterSheet(previous, styles.USER_SHEET);
+  }
+  // The static userChrome @import caches the palette from window creation.
+  // Remove it in memory so every declaration (important or not) comes from
+  // the active palette sheet. The file on disk is left untouched.
+  for (const client of clients) {
+    removeDmsImport(client.win);
   }
 }
 
@@ -78,7 +108,7 @@ async function run(gen) {
         command: "/usr/bin/setpriv",
         arguments: ["--pdeathsig", "TERM", "/usr/bin/inotifywait", "--monitor",
           "--event", "close_write,moved_to", "--include", "(^|/)dms-zen[.]css$",
-          "--format", change, "--no-newline", "--", chromeDir],
+          "--format", change, "--no-newline", "--", chromeDir.path],
         stderr: "stdout",
         environment: { LC_ALL: "C" },
         environmentAppend: true,
@@ -164,9 +194,12 @@ function stop() {
   return loopDone.catch(() => {});
 }
 
-function attach() {
-  const client = {};
+function attach(win) {
+  const client = { win };
   clients.add(client);
+  if (palette !== undefined) {
+    removeDmsImport(win);
+  }
   if (clients.size === 1) {
     start();
   }
