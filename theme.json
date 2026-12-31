@@ -1,0 +1,21 @@
+{
+  "id": "dms-zen-palette",
+  "name": "DMS Zen Palette Hot Reload",
+  "description": "Reloads DMS/Matugen browser colors in running Zen windows when chrome/dms-zen.css changes.",
+  "author": "SoooooUL",
+  "version": "1.0.0",
+  "fork": ["zen"],
+  "supportsUnload": true,
+  "tags": ["Theme", "Matugen", "Hot-Reload"],
+  "style": {
+    "chrome": "",
+    "content": ""
+  },
+  "scripts": {
+    "dms-zen-palette.uc.js": {
+      "name": "DMS Zen Palette Hot Reload",
+      "description": "Applies DMS palette updates to browser chrome without restarting Zen",
+      "include": ["chrome://browser/content/browser.xhtml"]
+    }
+  }
+}
